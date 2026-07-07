@@ -86,7 +86,6 @@ static mk_get_tick_cb_t s_get_tick_cb = 0; /* 系统时间获取回调函数指�
  */
 static inline void mk_dispatch_ao(uint8_t id, mk_event_msg_t *event)
 {
-    /* [遥测打点开始] */
     uint32_t t_start = 0;
     if (s_get_tick_cb != 0)
     {
@@ -192,11 +191,15 @@ void mk_scheduler_init(void)
  */
 void mk_set_task_ready(uint8_t ao_id) 
 {
-    /* Set the bit corresponding to the AO ID to mark it as ready.
-     * 必须关中断保护：s_ready_tasks_map 的 RMW 与调度器/其他 ISR 并发。 */
-    MK_DISABLE_IRQ();
+    if (ao_id >= AO_MAX)
+    {
+        return;
+    }
+
+    mk_irq_state_t irq_state = MK_CRITICAL_ENTER();
     s_ready_tasks_map |= (1U << ao_id);
-    MK_ENABLE_IRQ();
+    MK_CRITICAL_EXIT(irq_state);
+    
 }
 #endif /* MK_MODE_BITMAP */
 
@@ -237,11 +240,11 @@ void mk_register_ao(mk_active_object_t* ao)
  * @param  signal    Event signal identifier.
  * @param  params    Optional data pointer (zero-copy).
  */
-void mk_post_event(uint8_t target_id, uint8_t signal, void *params)
+mk_queue_status_t mk_post_event(uint8_t target_id, uint8_t signal, void *params)
 {
     if (target_id >= AO_MAX || s_ao_table[target_id] == 0)
     {
-        return;  /* 非法 ID 或 AO 未注册，静默丢弃 */
+        return MK_QUEUE_ERR;  /* 非法 ID 或 AO 未注册，静默丢弃 */
     }
 
     mk_event_msg_t evt;
@@ -249,7 +252,11 @@ void mk_post_event(uint8_t target_id, uint8_t signal, void *params)
     evt.event_signal = signal;
     evt.params       = params;
 
-    (void)mk_queue_enqueue(&s_ao_table[target_id]->queue, &evt);
+    mk_queue_status_t ret = mk_queue_enqueue(&s_ao_table[target_id]->queue, &evt);
+    if (ret != MK_QUEUE_OK)
+    {
+        return ret;
+    }
 
 #if (MK_CFG_SCHEDULER_MODE == MK_MODE_BITMAP)
     /* Bitmap 模式下额外置位就绪位，通知调度器。
@@ -259,6 +266,8 @@ void mk_post_event(uint8_t target_id, uint8_t signal, void *params)
     s_ready_tasks_map |= (1U << target_id);
     MK_ENABLE_IRQ();
 #endif
+
+    return MK_QUEUE_OK;
 }
 
 /**
@@ -267,13 +276,13 @@ void mk_post_event(uint8_t target_id, uint8_t signal, void *params)
  * @param  signal Event signal identifier.
  * @param  params Optional data pointer (shared; AO must not free it).
  */
-void mk_post_broadcast(uint8_t signal, void *params)
+void mk_post_broadcast(uint8_t signal)
 {
     for (uint8_t i = 0; i < AO_MAX; i++)
     {
         if (s_ao_table[i] != 0)
         {
-            mk_post_event(i, signal, params);
+            mk_post_event(i, signal, NULL);
         }
     }
 }
@@ -318,8 +327,6 @@ void mk_scheduler_run(void)
         /* 模式 A：Per-AO 队列轮询调度 (Round-Robin)              */
         /* ------------------------------------------------------ */
         
-        bool any_processed = false;
-        
         for (uint8_t i = 0; i < AO_MAX; i++)
         {
             if (s_ao_table[i] == 0)
@@ -330,31 +337,23 @@ void mk_scheduler_run(void)
             mk_event_msg_t current_event;
             if (mk_queue_dequeue(&s_ao_table[i]->queue, &current_event) == MK_QUEUE_OK)
             {
-                any_processed = true;
-                
-                if (current_event.target_id == MK_BROADCAST_ID)
-                {
-                    /* 广播事件：遍历全表下发 */
-                    for (uint8_t j = 0; j < AO_MAX; j++)
-                    {
-                        if (s_ao_table[j] != 0)
-                        {
-                            s_ao_table[j]->pf_dispatch(s_ao_table[j], &current_event);
-                        }
-                    }
-                }
-                else
-                {
-                    /* 单播事件：直接分发给队列所属的 AO */
-                    mk_dispatch_ao(i, &current_event);
-                }
+               
+                mk_dispatch_ao(i, &current_event);
+            
             }
         }
         
-        if (!any_processed)
+        if (mk_queue_get_pending_events() == 0)
         {
-            /* 全系统无事件，进入低功耗睡眠 */
-            MK_WFI();
+            uint32_t primask = MK_CRITICAL_ENTER();
+            if (mk_queue_get_pending_events() == 0)
+            {
+                MK_WFI();
+            }
+          
+                MK_CRITICAL_EXIT(primask);
+          
+           
         }
 
 #elif (MK_CFG_SCHEDULER_MODE == MK_MODE_BITMAP)
@@ -370,9 +369,9 @@ void mk_scheduler_run(void)
             /* 清除该位的就绪状态。
              * 必须关中断保护：ISR 可能在 mk_post_event 中并发执行 |=，
              * 与这里的 &= ~ 的 RMW 序列发生竞争，丢失 ISR 刚置位的 bit。 */
-            MK_DISABLE_IRQ();
+            uint32_t irq_state = MK_CRITICAL_ENTER();
             s_ready_tasks_map &= ~(1U << highest_prio);
-            MK_ENABLE_IRQ();
+            MK_CRITICAL_EXIT(irq_state);
             
             if (highest_prio < AO_MAX && s_ao_table[highest_prio] != 0) 
             {
@@ -391,6 +390,12 @@ void mk_scheduler_run(void)
                 
                 /* 🎯 O(1) 核心执行 */
                 mk_dispatch_ao(highest_prio, &current_event);
+                if (!mk_queue_is_empty(&s_ao_table[highest_prio]->queue)) 
+                {
+                    MK_DISABLE_IRQ();
+                    s_ready_tasks_map |= (1U << highest_prio);
+                    MK_ENABLE_IRQ();
+                }
             }
         } 
         else 

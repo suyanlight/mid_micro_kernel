@@ -48,6 +48,7 @@ extern "C" {
 
 /* 0.come from C standard library headers */
 #include <stdint.h>
+#include <stddef.h>
 #include <stdbool.h>
 
 /* 1.come from mid layer file        */
@@ -117,6 +118,12 @@ mk_queue_status_t mk_queue_dequeue(mk_queue_t *q, mk_event_msg_t *msg);
  * @return true if the queue contains no events, false otherwise.
  */
 bool mk_queue_is_empty(mk_queue_t *q);
+
+/**
+ * @brief  Get the number of pending events across all queues.
+ * @return Number of pending events (global counter).
+ */
+uint32_t mk_queue_get_pending_events(void);
 
 
 //****************************** Declaring **********************************//

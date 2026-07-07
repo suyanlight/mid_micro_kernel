@@ -48,6 +48,20 @@
 //******************************* Includes **********************************//
 
 
+//************************** Init Internal Value ****************************//
+
+/**
+ * @brief  Global pending events flag.
+ *
+ * This flag is set by the scheduler when there are pending events in any
+ * queue. It is cleared by the scheduler when the event is processed.
+ */
+static volatile uint32_t s_global_pending_events = 0;  
+
+
+//************************** Init Internal Value ****************************//
+
+
 //******************************* Implementation ****************************//
 
 /**
@@ -63,7 +77,8 @@ void mk_queue_init(mk_queue_t *q, mk_event_msg_t *buffer, uint32_t capacity)
     q->rd_idx = 0;
     q->wr_idx = 0;
     q->mask   = capacity - 1;
-    
+    s_global_pending_events = 0;
+
     (void)memset((void*)buffer, 0, capacity * sizeof(mk_event_msg_t));
 }
 
@@ -80,15 +95,16 @@ void mk_queue_init(mk_queue_t *q, mk_event_msg_t *buffer, uint32_t capacity)
 mk_queue_status_t mk_queue_enqueue(mk_queue_t *q, const mk_event_msg_t *msg)
 {
     /* ── Enter critical section (disable IRQs, ~3 cycles on Cortex-M) ── */
-    MK_DISABLE_IRQ();
-    
+    uint32_t primask = MK_CRITICAL_ENTER();
+
+
     /* 1. Calculate next write index using bitmask wrapping */
     uint32_t next_write_idx = (q->wr_idx + 1) & q->mask;
     
     /* 2. Check for queue full */
     if (next_write_idx == q->rd_idx)
     {
-        MK_ENABLE_IRQ();
+        MK_CRITICAL_EXIT(primask);
         return MK_QUEUE_FULL;
     }
     
@@ -102,8 +118,11 @@ mk_queue_status_t mk_queue_enqueue(mk_queue_t *q, const mk_event_msg_t *msg)
     /* 5. Advance write index (atomic store in critical section) */
     q->wr_idx = next_write_idx;
     
+    /* Set global pending events flag */
+    s_global_pending_events++;  
+
     /* ── Exit critical section ── */
-    MK_ENABLE_IRQ();
+    MK_CRITICAL_EXIT(primask);
     
     return MK_QUEUE_OK;
 }
@@ -130,9 +149,16 @@ mk_queue_status_t mk_queue_dequeue(mk_queue_t *q, mk_event_msg_t *msg)
     /* 2. Copy event data from the buffer */
     *msg = q->buffer[q->rd_idx];
     
-    /* 3. Advance read index */
+    /* 3. Advance read index */、
+
     q->rd_idx = (q->rd_idx + 1) & q->mask;
-    
+    /* 4.Set global pending events flag */
+    uint32_t primask = MK_CRITICAL_ENTER();
+    if (s_global_pending_events > 0u)
+    {
+        s_global_pending_events--;
+    }
+    MK_CRITICAL_EXIT(primask);
     return MK_QUEUE_OK;
 }
 
@@ -145,6 +171,16 @@ mk_queue_status_t mk_queue_dequeue(mk_queue_t *q, mk_event_msg_t *msg)
 bool mk_queue_is_empty(mk_queue_t *q)
 {
     return (q->rd_idx == q->wr_idx);
+}
+
+/**
+ * @brief  Get the number of pending events.
+ *
+ * @return Number of pending events.
+ */
+uint32_t mk_queue_get_pending_events(void)
+{
+    return s_global_pending_events;
 }
 
 

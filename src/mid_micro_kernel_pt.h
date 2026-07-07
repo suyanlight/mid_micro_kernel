@@ -164,8 +164,9 @@ typedef struct mk_pt
 #define MK_PT_YIELD(pt)                             \
             do {                                    \
                     (pt)->line = __LINE__;          \
+                    return PT_YIELDED;              \
                     case __LINE__:                  \
-                        return PT_YIELDED;          \
+                                                    \
             } while(0)                              
 
 /**

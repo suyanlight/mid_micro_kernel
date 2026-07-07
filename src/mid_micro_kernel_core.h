@@ -43,7 +43,7 @@ extern "C" {
 //******************************* Includes **********************************//
 
 #include "mid_micro_kernel_type.h"
-
+#include "mid_micro_kernel_queue.h"
 
 //******************************* Includes **********************************//
 
@@ -143,7 +143,7 @@ void mk_set_tick_callback(mk_get_tick_cb_t cb);
  * @param  signal    Event signal identifier.
  * @param  params    Optional data pointer (zero-copy).
  */
-void mk_post_event(uint8_t target_id, uint8_t signal, void *params);
+mk_queue_status_t  mk_post_event(uint8_t target_id, uint8_t signal, void *params);
 
 /**
  * @brief  Post an event to ALL registered Active Objects (ISR Safe).
@@ -154,7 +154,7 @@ void mk_post_event(uint8_t target_id, uint8_t signal, void *params);
  * @param  signal Event signal identifier.
  * @param  params Optional data pointer (shared, AO must not free it).
  */
-void mk_post_broadcast(uint8_t signal, void *params);
+void mk_post_broadcast(uint8_t signal);
 
 /**
  * @brief  System tick query — returns the current ms tick count.

@@ -48,6 +48,7 @@ extern "C" {
 
 /* 1.come from mid layer file        */
 #include "mid_micro_kernel_config.h"
+#include "mid_micro_kernel_queue.h"
 
 
 //******************************* Includes **********************************//
@@ -61,7 +62,9 @@ extern "C" {
  * @param  signal    Event signal to send.
  * @param  params    Optional payload pointer.
  */
-typedef void (*mk_timer_post_cb_t)(uint8_t target_id, uint8_t signal, void *params);
+typedef mk_queue_status_t (*mk_timer_post_cb_t)(uint8_t target_id,
+                                                uint8_t signal,
+                                                void *  params      );
 
 /**
  * @brief  Software timer control block.
@@ -72,7 +75,7 @@ typedef struct mk_timer
     uint8_t  target_id;     /**< AO to receive the expiry event.              */
     uint8_t  signal;        /**< Event signal sent on expiry.                 */
     uint32_t period_ms;     /**< Reload value for repeat timers (ms).         */
-    uint32_t remaining_ms;  /**< Countdown until next fire.                   */
+    uint32_t target_tick;   /**< Absolute tick when the timer expires.        */
     bool     repeat;        /**< true  = periodic (auto-reload).              */
                             /**< false = one-shot (stops after firing).       */
     bool     active;        /**< true  = timer is running.                    */

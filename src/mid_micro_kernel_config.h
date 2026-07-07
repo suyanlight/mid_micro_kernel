@@ -143,22 +143,49 @@ extern "C" {
     #define MK_DISABLE_IRQ()      __asm volatile("cpsid i" ::: "memory")
     #define MK_ENABLE_IRQ()       __asm volatile("cpsie i" ::: "memory")
     #define MK_GET_PRIMASK()      ({ uint32_t __mk_primask; __asm volatile("mrs %0, primask" : "=r"(__mk_primask)); __mk_primask; })
+    #define MK_SET_PRIMASK(state) __asm volatile("msr primask, %0" :: "r"(state) : "memory")
     #define MK_DATA_MB()          __asm volatile("dmb" ::: "memory")
 #elif defined(__CC_ARM)
     /* Keil MDK ARMCC Build Environment */
     #define MK_WFI()              __wfi()
     #define MK_DISABLE_IRQ()      __disable_irq()
     #define MK_ENABLE_IRQ()       __enable_irq()
-    #define MK_GET_PRIMASK()      0   /* ARMCC: assume interrupts enabled, caller must manage */
-    #define MK_DATA_MB()          __DMB()
+    register uint32_t __regPrimask __asm("primask");
+    #define MK_GET_PRIMASK()      (__regPrimask)
+    #define MK_SET_PRIMASK(state) (__regPrimask = (state))
+    #define MK_DATA_MB()          __dmb(0xF)
 #else
     /* Fallback — no sleep, no protection (single-threaded host testing) */
     #define MK_WFI()              ((void)0)
     #define MK_DISABLE_IRQ()      ((void)0)
     #define MK_ENABLE_IRQ()       ((void)0)
     #define MK_GET_PRIMASK()      0
+    #define MK_SET_PRIMASK(state) 0
     #define MK_DATA_MB()          ((void)0)
 #endif
+ 
+typedef uint32_t mk_irq_state_t;
+
+
+static inline mk_irq_state_t mk_irq_save(void) 
+{
+    uint32_t state = MK_GET_PRIMASK();
+    MK_DISABLE_IRQ();
+    MK_DATA_MB(); 
+    return state;
+}
+
+static inline void mk_irq_restore(mk_irq_state_t state) 
+{
+
+    MK_DATA_MB(); 
+    MK_SET_PRIMASK(state);  
+}
+
+
+#define MK_CRITICAL_ENTER()       mk_irq_save()
+#define MK_CRITICAL_EXIT(state)   mk_irq_restore(state)
+
 
 /**
  * @brief  Hardware Accelerated Priority Extraction Macro (O(1)).

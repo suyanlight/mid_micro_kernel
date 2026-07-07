@@ -94,12 +94,14 @@ void mk_timer_start(uint8_t timer_id, uint8_t target_id, uint8_t signal,
         return;
     }
 
+    uint32_t primask = MK_CRITICAL_ENTER();
     s_timers[timer_id].target_id    = target_id;
     s_timers[timer_id].signal       = signal;
     s_timers[timer_id].period_ms    = period_ms;
-    s_timers[timer_id].remaining_ms = period_ms;
+    s_timers[timer_id].target_tick  = mk_tick_get() + period_ms;
     s_timers[timer_id].repeat       = repeat;
     s_timers[timer_id].active       = true;
+    MK_CRITICAL_EXIT(primask);
 }
 
 /**
@@ -145,6 +147,8 @@ bool mk_timer_is_active(uint8_t timer_id)
  */
 void mk_timer_tick(void)
 {
+
+    uint32_t current_tick = mk_get_tick();
     for (uint8_t i = 0; i < MK_TIMER_MAX; i++)
     {
         if (!s_timers[i].active)
@@ -153,7 +157,7 @@ void mk_timer_tick(void)
         }
 
         /* Decrement remaining time */
-        if (--s_timers[i].remaining_ms > 0)
+        if ((int32_t)(current_tick - s_timers[i].target_tick) < 0)
         {
             continue;  /* Not yet expired */
         }
@@ -167,7 +171,7 @@ void mk_timer_tick(void)
         if (s_timers[i].repeat)
         {
             /* Periodic: reload */
-            s_timers[i].remaining_ms = s_timers[i].period_ms;
+            s_timers[i].target_tick += s_timers[i].period_ms;
         }
         else
         {
