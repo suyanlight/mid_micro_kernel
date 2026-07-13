@@ -145,7 +145,7 @@ typedef struct mkrt_queue
     /* Producer write index (updated by ISRs).     */
     volatile uint32_t   wr_idx; 
     /* total slot count, must be power of 2.       */
-    uint32_t capacity;   
+    uint32_t            capacity;   
     /* Capacity-1, for bitmask wrapping.           */
     uint32_t            mask;   
 } mkrt_queue_t;
