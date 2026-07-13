@@ -201,6 +201,28 @@ typedef struct mkrt_timer
     bool     active;        
 } mkrt_timer_t;
 
+/**
+ * @brief   Memory pool control block.
+ * @details Stored in a static array managed by the memory service.
+ */
+typedef struct mkrt_pool
+{
+    /* Start address of the pool.                   */
+    void*    start_addr;   
+    /* End address of the pool.                     */     
+    void*    end_addr;     
+    /* First free block in the pool.                */     
+    void*    first_list;        
+    /* Size of each block in the pool.              */
+    uint32_t single_block_size; 
+    /* Total number of blocks in the pool.          */
+    uint32_t total_blocks;   
+    /* Number of free blocks in the pool.           */   
+    uint32_t free_blocks;      
+    /* MKRT_POOL_MAGIC = pool is initialized.       */
+    uint32_t inited;           
+} mkrt_pool_t;
+
 
 //******************************** Defines  *********************************//
 

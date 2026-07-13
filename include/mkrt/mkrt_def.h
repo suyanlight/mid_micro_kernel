@@ -5,14 +5,24 @@
 extern "C" {
 #endif
 
+
+//******************************* Includes **********************************//
+
+/* 0.come from C standard library headers. */
+/** If you are not using standard C library variable types, 
+ * please replace the corresponding files.
+ */
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
 
-/* ========================================================================== */
-/* Version                                                                    */
-/* ========================================================================== */
 
+//******************************* Includes **********************************//
+
+
+/**
+ * @brief   Micro-kernel version.
+ */
 #define MKRT_VERSION_MAJOR        2u
 #define MKRT_VERSION_MINOR        1u
 #define MKRT_VERSION_PATCH        0u
@@ -23,10 +33,10 @@ extern "C" {
      (MKRT_VERSION_MINOR << 8)  |  \
      (MKRT_VERSION_PATCH))
 
-/* ========================================================================== */
-/* Scheduler mode constants                                                   */
-/* ========================================================================== */
-
+/**
+ * @brief   Scheduler modes.
+ * @details Used to select the scheduler implementation.
+ */
 #define MKRT_SCHED_QUEUE          0u
 #define MKRT_SCHED_BITMAP         1u
 
@@ -137,6 +147,7 @@ typedef enum
 #define MKRT_INLINE                      static inline
 #endif
 
+#define MKRT_POOL_MAGIC  0xFBFB0101
 
 /* ========================================================================== */
 /* Assert                                                                     */

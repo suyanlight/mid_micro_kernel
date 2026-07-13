@@ -17,8 +17,23 @@
 extern "C" {
 #endif
 
-#include "mkrt_types.h"
+
+//******************************* Includes **********************************//
+
+/* 0.come from C standard library headers. */
+/** If you are not using standard C library variable types, 
+ * please replace the corresponding files.
+ */
 #include <stdbool.h>
+
+/* 1.come from mkrt library headers.       */  
+#include "mkrt_types.h"
+
+
+//******************************* Includes **********************************//
+
+
+//****************************** Declaring **********************************//
 
 /**
  * @brief   Initialize a micro-kernel event queue.
@@ -94,8 +109,17 @@ uint32_t mkrt_queue_get_slot_capacity(const mkrt_queue_t *q);
  */
 uint32_t mkrt_queue_get_usable_capacity(const mkrt_queue_t *q);
 
+
+//****************************** Declaring **********************************//
+
+
 #ifdef __cplusplus
 }
 #endif
 
+
 #endif /* MKRT_QUEUE_H_ */
+
+
+/************************ (C) COPYRIGHT 2026 suyan *********END OF FILE*******/
+
